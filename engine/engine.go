@@ -19,11 +19,13 @@ import (
 	"github.com/gabehf/koito/internal/catalog"
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/db"
+	"github.com/gabehf/koito/internal/db/psql"
 	"github.com/gabehf/koito/internal/db/sqlite"
 	"github.com/gabehf/koito/internal/images"
 	"github.com/gabehf/koito/internal/importer"
 	"github.com/gabehf/koito/internal/logger"
 	mbz "github.com/gabehf/koito/internal/mbz"
+	"github.com/gabehf/koito/internal/migrate"
 	"github.com/gabehf/koito/internal/models"
 	"github.com/gabehf/koito/internal/utils"
 	"github.com/go-chi/chi/v5"
@@ -59,15 +61,25 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 
 func connectDB(l *zerolog.Logger) db.DB {
 	l.Debug().Msg("Engine: Initializing database connection")
-	l.Info().Msg("Engine: Using SQLite database driver")
-	s, err := sqlite.New()
+	if cfg.SqliteEnabled() {
+		l.Info().Msg("Engine: Using SQLite database driver")
+		s, err := sqlite.New()
+		for err != nil {
+			l.Error().Err(err).Msg("Engine: Failed to connect to database; retrying in 5 seconds")
+			time.Sleep(5 * time.Second)
+			s, err = sqlite.New()
+		}
+		l.Info().Msg("Engine: Database connection established")
+		return s
+	}
+	p, err := psql.New()
 	for err != nil {
 		l.Error().Err(err).Msg("Engine: Failed to connect to database; retrying in 5 seconds")
 		time.Sleep(5 * time.Second)
-		s, err = sqlite.New()
+		p, err = psql.New()
 	}
 	l.Info().Msg("Engine: Database connection established")
-	return s
+	return p
 }
 
 func Run(
@@ -110,6 +122,18 @@ func Run(
 			l.Fatal().Err(err).Msg("Engine: Failed to create import directory")
 			return err
 		}
+	}
+
+	if cfg.DatabaseUrl() != "" {
+		l.Info().Msg("Engine: Running Postgres to SQLite migration")
+		if err := migrate.Migrate(ctx, l); err != nil {
+			l.Fatal().Err(err).Msg("Engine: Migration failed")
+			return err
+		}
+		l.Info().Msg("Engine: Your data was automatically migrated to SQLite. " +
+			"Please check and make sure that all your data was migrated successfully, " +
+			"then remove " + cfg.DATABASE_URL_ENV + " from your configuration or else Koito will fail to start.")
+		l.Info().Msg("Engine: Migration complete; proceeding with SQLite")
 	}
 
 	if cfg.SqliteEnabled() {
