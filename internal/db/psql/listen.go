@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/gabehf/koito/internal/catalog"
 	"github.com/gabehf/koito/internal/db"
 	"github.com/gabehf/koito/internal/logger"
 	"github.com/gabehf/koito/internal/models"
@@ -42,6 +43,7 @@ func (d *Psql) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) (*
 				Track: models.SimpleTrack{
 					Title: row.TrackTitle,
 					ID:    row.TrackID,
+					Image: catalog.BuildImageList(row.ReleaseImage),
 				},
 				Time: row.ListenedAt,
 			}
@@ -78,6 +80,7 @@ func (d *Psql) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) (*
 				Track: models.SimpleTrack{
 					Title: row.TrackTitle,
 					ID:    row.TrackID,
+					Image: catalog.BuildImageList(row.ReleaseImage),
 				},
 				Time: row.ListenedAt,
 			}
@@ -114,6 +117,7 @@ func (d *Psql) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) (*
 				Track: models.SimpleTrack{
 					Title: row.TrackTitle,
 					ID:    row.TrackID,
+					Image: catalog.BuildImageList(row.ReleaseImage),
 				},
 				Time: row.ListenedAt,
 			}
@@ -149,6 +153,7 @@ func (d *Psql) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) (*
 				Track: models.SimpleTrack{
 					Title: row.TrackTitle,
 					ID:    row.TrackID,
+					Image: catalog.BuildImageList(row.ReleaseImage),
 				},
 				Time: row.ListenedAt,
 			}

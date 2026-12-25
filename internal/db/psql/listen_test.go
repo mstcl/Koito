@@ -2,10 +2,12 @@ package psql_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/gabehf/koito/internal/db"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -161,7 +163,6 @@ func TestGetListens(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, resp.Items, 3)
 	assert.Equal(t, int64(3), resp.TotalCount)
-
 }
 
 func TestSaveListen(t *testing.T) {
@@ -212,4 +213,46 @@ func TestDeleteListen(t *testing.T) {
 		)`, 1)
 	require.NoError(t, err)
 	assert.False(t, exists, "expected listen to be deleted")
+}
+
+func TestGetListensTrackImages(t *testing.T) {
+	testDataForListens(t)
+	ctx := context.Background()
+
+	imgid := uuid.New()
+	err := store.Exec(ctx, `UPDATE releases SET image = $1 WHERE id = 1`, imgid)
+	require.NoError(t, err)
+
+	err = store.Exec(ctx, `
+		INSERT INTO listens (user_id, track_id, listened_at)
+		VALUES (1, 1, NOW()),
+			   (1, 2, NOW() - INTERVAL '1 hour')`)
+	require.NoError(t, err)
+
+	expected := fmt.Sprintf("/image/%s/128x128.webp", imgid)
+	expectedFallback := "/image/00000000-0000-0000-0000-000000000000/128x128.webp"
+
+	resp, err := store.GetListensPaginated(ctx, db.GetItemsOpts{Timeframe: db.Timeframe{Period: db.PeriodAllTime}})
+	require.NoError(t, err)
+	require.Len(t, resp.Items, 2)
+	// track 1 is on release 1, which has an image
+	assert.Equal(t, expected, resp.Items[0].Track.Image.Small)
+	// track 2 is on release 2, which has no image
+	assert.Equal(t, expectedFallback, resp.Items[1].Track.Image.Small)
+
+	// filtered variants must also return images
+	resp, err = store.GetListensPaginated(ctx, db.GetItemsOpts{Timeframe: db.Timeframe{Period: db.PeriodAllTime}, TrackID: 1})
+	require.NoError(t, err)
+	require.Len(t, resp.Items, 1)
+	assert.Equal(t, expected, resp.Items[0].Track.Image.Small)
+
+	resp, err = store.GetListensPaginated(ctx, db.GetItemsOpts{Timeframe: db.Timeframe{Period: db.PeriodAllTime}, AlbumID: 1})
+	require.NoError(t, err)
+	require.Len(t, resp.Items, 1)
+	assert.Equal(t, expected, resp.Items[0].Track.Image.Small)
+
+	resp, err = store.GetListensPaginated(ctx, db.GetItemsOpts{Timeframe: db.Timeframe{Period: db.PeriodAllTime}, ArtistID: 1})
+	require.NoError(t, err)
+	require.Len(t, resp.Items, 1)
+	assert.Equal(t, expected, resp.Items[0].Track.Image.Small)
 }
