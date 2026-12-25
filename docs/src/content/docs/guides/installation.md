@@ -20,7 +20,7 @@ services:
 ```
 
 :::note
-Koito uses SQLite for all new installations as of `v0.2.1`. If you are running a version older than that, you will need to set `KOITO_SQLITE_ENABLED=true`.
+Koito uses SQLite by default. To use PostgreSQL instead, set `KOITO_DATABASE_URL` to a PostgreSQL connection URI.
 :::
 
 You can find a full list of configuration options in the [configuration reference](/reference/configuration).

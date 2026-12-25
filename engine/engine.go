@@ -19,6 +19,7 @@ import (
 	"github.com/gabehf/koito/internal/catalog"
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/db"
+	"github.com/gabehf/koito/internal/db/psql"
 	"github.com/gabehf/koito/internal/db/sqlite"
 	"github.com/gabehf/koito/internal/images"
 	"github.com/gabehf/koito/internal/importer"
@@ -59,15 +60,31 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 
 func connectDB(l *zerolog.Logger) db.DB {
 	l.Debug().Msg("Engine: Initializing database connection")
-	l.Info().Msg("Engine: Using SQLite database driver")
-	s, err := sqlite.New()
-	for err != nil {
-		l.Error().Err(err).Msg("Engine: Failed to connect to database; retrying in 5 seconds")
-		time.Sleep(5 * time.Second)
+	var store db.DB
+	var err error
+	if cfg.DatabaseUrl() != "" {
+		l.Info().Msg("Engine: Using PostgreSQL database driver")
+		var p *psql.Psql
+		p, err = psql.New()
+		for err != nil {
+			l.Error().Err(err).Msg("Engine: Failed to connect to database; retrying in 5 seconds")
+			time.Sleep(5 * time.Second)
+			p, err = psql.New()
+		}
+		store = p
+	} else {
+		l.Info().Msg("Engine: Using SQLite database driver")
+		var s *sqlite.Sqlite
 		s, err = sqlite.New()
+		for err != nil {
+			l.Error().Err(err).Msg("Engine: Failed to connect to database; retrying in 5 seconds")
+			time.Sleep(5 * time.Second)
+			s, err = sqlite.New()
+		}
+		store = s
 	}
 	l.Info().Msg("Engine: Database connection established")
-	return s
+	return store
 }
 
 func Run(
@@ -86,7 +103,7 @@ func Run(
 	_, err = os.Stat(cfg.ConfigDir())
 	if err != nil {
 		l.Info().Msgf("Engine: Creating config directory: %s", cfg.ConfigDir())
-		err = os.MkdirAll(cfg.ConfigDir(), 0744)
+		err = os.MkdirAll(cfg.ConfigDir(), 0o744)
 		if err != nil {
 			l.Fatal().Err(err).Msg("Engine: Failed to create config directory")
 			return err
@@ -105,15 +122,11 @@ func Run(
 	_, err = os.Stat(path.Join(cfg.ConfigDir(), "import"))
 	if err != nil {
 		l.Info().Msgf("Engine: Creating import directory: %s", path.Join(cfg.ConfigDir(), "import"))
-		err = os.Mkdir(path.Join(cfg.ConfigDir(), "import"), 0744)
+		err = os.Mkdir(path.Join(cfg.ConfigDir(), "import"), 0o744)
 		if err != nil {
 			l.Fatal().Err(err).Msg("Engine: Failed to create import directory")
 			return err
 		}
-	}
-
-	if cfg.SqliteEnabled() {
-		l.Info().Msg("Engine: The environment variable " + cfg.SQLITE_ENABLED + " is no longer needed and can be removed.")
 	}
 
 	store := connectDB(l)

@@ -113,14 +113,21 @@ func Load(getenv func(string) string, version string) error {
 func loadConfig(getenv func(string) string, version string) (*config, error) {
 	cfg := new(config)
 
-	cfg.sqliteEnabled = strings.ToLower(getenv(SQLITE_ENABLED)) == "true"
-
 	cfg.databaseUrl = getenv(DATABASE_URL_ENV)
 
+	sqliteEnv := strings.ToLower(getenv(SQLITE_ENABLED))
 	if cfg.databaseUrl != "" {
-		return nil, fmt.Errorf(`loadConfig: %s must not be set! If you are still using PostgreSQL on any version v0.1.X, `+
-			`you **must** upgrade to v0.2.1 before any future upgrades so that your data can be migrated to SQLite. `+
-			`View the release notes for v0.2.1 for more information.`, DATABASE_URL_ENV)
+		if sqliteEnv == "true" {
+			return nil, fmt.Errorf("loadConfig: set only one of %s or %s",
+				DATABASE_URL_ENV, SQLITE_ENABLED)
+		}
+		cfg.sqliteEnabled = false
+	} else {
+		if sqliteEnv == "false" {
+			return nil, fmt.Errorf("loadConfig: %s is required if %s is explicitly disabled",
+				DATABASE_URL_ENV, SQLITE_ENABLED)
+		}
+		cfg.sqliteEnabled = true
 	}
 
 	cfg.bindAddr = getenv(BIND_ADDR_ENV)
